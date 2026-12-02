@@ -5,6 +5,7 @@
 #include <memory>
 #include <random>
 #include <stdexcept>
+#include <fstream>
 
 using namespace std;
 
@@ -69,6 +70,27 @@ public:
              << " | HP: " << hp
              << " | Атака: " << attack << "\n";
     }
+
+    void setHp(int health) {
+    if (health < 0)
+        health = 0;
+
+    if (health > maxHp)
+        health = maxHp;
+
+    hp = health;
+    }
+
+    void setDefending(bool state) {
+        defending = state;
+    }
+
+    bool isDefending() const {
+        return defending;
+    }
+    int getMaxHp() const {
+        return maxHp;
+    }
 };
 
 
@@ -124,6 +146,43 @@ class GameManager {
 private:
     vector<unique_ptr<Hero>> heroes;
     mt19937 rng;
+    int playerIndex = -1;
+    int enemyIndex = -1;
+    bool playerTurnNow = true;
+    bool battleInProgress = false;
+
+    void saveGame() {
+        if (!battleInProgress) {
+            cout << "Сейчас нет активного боя!\n";
+            return;
+        }
+
+        ofstream file("save.txt");
+
+        if (!file.is_open()) {
+            cout << "Ошибка открытия файла для сохранения!\n";
+            return;
+        }
+
+        file << "ARENA_SAVE_V1\n";
+
+        file << playerIndex << "\n";
+        file << enemyIndex << "\n";
+
+        file << heroes[playerIndex]->getHp() << "\n";
+        file << heroes[enemyIndex]->getHp() << "\n";
+
+        file << heroes[playerIndex]->isDefending() << "\n";
+        file << heroes[enemyIndex]->isDefending() << "\n";
+
+        file << playerTurnNow << "\n";
+
+        file << rng << "\n";
+
+        file.close();
+
+    cout << "Игра успешно сохранена!\n";
+    }
 
     int readNumber(int min, int max) {
         while (true) {
@@ -196,26 +255,32 @@ private:
         }
     }
 
-    void playerTurn(Hero& player, Hero& enemy) {
+    bool playerTurn(Hero& player, Hero& enemy) {
         cout << "\nВаш ход!\n";
         cout << "1. Атака\n";
         cout << "2. Защита\n";
+        cout << "3. Сохранить игру\n";
         cout << "Выберите действие: ";
 
-        int choice = readNumber(1, 2);
+        int choice = readNumber(1, 3);
 
-        if (choice == 1) {
-            int damage = calculateDamage(player);
+    if (choice == 1) {
+        int damage = calculateDamage(player);
 
-            cout << player.getName()
-                 << " атакует противника!\n";
-
-            enemy.takeDamage(damage);
-        }
-        else {
-            player.defend();
-        }
+        cout << player.getName()
+             << " атакует противника!\n";
+        enemy.takeDamage(damage);
+        return true;
     }
+    else if (choice == 2) {
+        player.defend();
+        return true;
+    }
+    else {
+        saveGame();
+        return false;
+    }
+}
 
     void enemyTurn(Hero& enemy, Hero& player) {
         uniform_int_distribution<int> action(1, 2);
@@ -240,6 +305,7 @@ private:
     void startBattle(Hero& player, Hero& enemy) {
         player.reset();
         enemy.reset();
+        this->battleInProgress = true;
 
         cout << "\n============================\n";
         cout << "       НАЧАЛО БОЯ!\n";
@@ -248,7 +314,6 @@ private:
         cout << player.getName()
              << " VS " << enemy.getName() << "\n";
 
-        // Случайное определение первого хода
         uniform_int_distribution<int> turnOrder(0, 1);
 
         bool playerFirst = turnOrder(rng) == 0;
@@ -331,6 +396,9 @@ public:
                  << heroes[playerIndex]->getName() << "\n";
 
             int enemyIndex = selectEnemy(playerIndex);
+
+            this->playerIndex = playerIndex;
+            this->enemyIndex = enemyIndex;
 
             startBattle(
                 *heroes[playerIndex],
