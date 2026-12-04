@@ -255,32 +255,37 @@ private:
         }
     }
 
-    bool playerTurn(Hero& player, Hero& enemy) {
-        cout << "\nВаш ход!\n";
-        cout << "1. Атака\n";
-        cout << "2. Защита\n";
-        cout << "3. Сохранить игру\n";
-        cout << "Выберите действие: ";
+int playerTurn(Hero& player, Hero& enemy) {
+    cout << "\nВаш ход!\n";
+    cout << "1. Атака\n";
+    cout << "2. Защита\n";
+    cout << "3. Сохранить игру\n";
+    cout << "4. Выйти в главное меню\n";
+    cout << "Выберите действие: ";
 
-        int choice = readNumber(1, 3);
+    int choice = readNumber(1, 4);
 
-    if (choice == 1) {
-        int damage = calculateDamage(player);
+        if (choice == 1) {
+            int damage = calculateDamage(player);
 
-        cout << player.getName()
-             << " атакует противника!\n";
+            cout << player.getName()
+            << " атакует противника!\n";
+
         enemy.takeDamage(damage);
-        return true;
+        return 1;
+        }
+        else if (choice == 2) {
+            player.defend();
+            return 1;
+        }
+        else if (choice == 3) {
+            saveGame();
+            return 0;
+        }
+        else {
+            return -1;
+        }
     }
-    else if (choice == 2) {
-        player.defend();
-        return true;
-    }
-    else {
-        saveGame();
-        return false;
-    }
-}
 
     void enemyTurn(Hero& enemy, Hero& player) {
         uniform_int_distribution<int> action(1, 2);
@@ -302,50 +307,34 @@ private:
         }
     }
 
-    void startBattle(Hero& player, Hero& enemy) {
-        player.reset();
-        enemy.reset();
-        this->battleInProgress = true;
-
-        cout << "\n============================\n";
-        cout << "       НАЧАЛО БОЯ!\n";
-        cout << "============================\n";
-
-        cout << player.getName()
-             << " VS " << enemy.getName() << "\n";
-
-        uniform_int_distribution<int> turnOrder(0, 1);
-
-        bool playerFirst = turnOrder(rng) == 0;
-
-        if (playerFirst)
-            cout << "Первым ходит игрок!\n";
-        else
-            cout << "Первым ходит противник!\n";
+    void continueBattle() {
+        Hero& player = *heroes[playerIndex];
+        Hero& enemy = *heroes[enemyIndex];
 
         while (player.isAlive() && enemy.isAlive()) {
 
-            if (playerFirst) {
-                playerTurn(player, enemy);
+            if (playerTurnNow) {
+                int result = playerTurn(player, enemy);
 
-                if (enemy.isAlive())
-                    enemyTurn(enemy, player);
+                if (result == -1) {
+                    cout << "\nВозвращение в главное меню...\n";
+                    return;
+                }
+
+                if (result == 1) {
+                    playerTurnNow = false;
+                }
             }
             else {
                 enemyTurn(enemy, player);
-
-                if (player.isAlive())
-                    playerTurn(player, enemy);
+                playerTurnNow = true;
             }
-
-            playerFirst = !playerFirst;
 
             cout << "\n----------------------------\n";
             cout << player.getName()
-                 << " HP: " << player.getHp() << "\n";
-
+            << " HP: " << player.getHp() << "\n";
             cout << enemy.getName()
-                 << " HP: " << enemy.getHp() << "\n";
+            << " HP: " << enemy.getHp() << "\n";
             cout << "----------------------------\n";
         }
 
@@ -356,6 +345,105 @@ private:
             cout << "\nПОРАЖЕНИЕ! Ваш герой пал.\n";
             cout << "Игра окончена.\n";
         }
+
+        battleInProgress = false;
+}
+
+    void startBattle(Hero& player, Hero& enemy) {
+        player.reset();
+        enemy.reset();
+
+        battleInProgress = true;
+
+        cout << "\n============================\n";
+        cout << "       НАЧАЛО БОЯ!\n";
+        cout << "============================\n";
+
+        cout << player.getName()
+            << " VS " << enemy.getName() << "\n";
+
+        uniform_int_distribution<int> turnOrder(0, 1);
+
+        playerTurnNow = turnOrder(rng) == 0;
+
+        if (playerTurnNow) {
+            cout << "Первым ходит игрок!\n";
+        }
+        else {
+            cout << "Первым ходит противник!\n";
+        }
+
+        continueBattle();
+    }
+    void loadGame() {
+        ifstream file("save.txt");
+
+        if (!file.is_open()) {
+            cout << "Не удалось открыть файл сохранения!\n";
+            return;
+        }
+
+        string version;
+        int savedPlayerIndex;
+        int savedEnemyIndex;
+        int playerHp;
+        int enemyHp;
+        int playerDefending;
+        int enemyDefending;
+        int savedPlayerTurn;
+
+        file >> version
+        >> savedPlayerIndex
+        >> savedEnemyIndex
+        >> playerHp
+        >> enemyHp
+        >> playerDefending
+        >> enemyDefending
+        >> savedPlayerTurn;
+
+    mt19937 savedRng;
+
+    if (version != "ARENA_SAVE_V1" ||
+        !file ||
+        !(file >> savedRng)) {
+        cout << "Файл сохранения повреждён!\n";
+        return;
+    }
+
+    if (savedPlayerIndex < 0 || savedPlayerIndex >= heroes.size() ||
+        savedEnemyIndex < 0 || savedEnemyIndex >= heroes.size() ||
+        savedPlayerIndex == savedEnemyIndex ||
+        playerHp < 0 || playerHp > heroes[savedPlayerIndex]->getMaxHp() ||
+        enemyHp < 0 || enemyHp > heroes[savedEnemyIndex]->getMaxHp() ||
+        (playerDefending != 0 && playerDefending != 1) ||
+        (enemyDefending != 0 && enemyDefending != 1) ||
+        (savedPlayerTurn != 0 && savedPlayerTurn != 1)) {
+
+        cout << "Данные сохранения некорректны!\n";
+        return;
+    }
+
+    playerIndex = savedPlayerIndex;
+    enemyIndex = savedEnemyIndex;
+
+    heroes[playerIndex]->setHp(playerHp);
+    heroes[enemyIndex]->setHp(enemyHp);
+
+    heroes[playerIndex]->setDefending(playerDefending);
+    heroes[enemyIndex]->setDefending(enemyDefending);
+
+    playerTurnNow = savedPlayerTurn;
+
+    rng = savedRng;
+
+    battleInProgress = true;
+
+    cout << "\nСохранение успешно загружено!\n";
+    cout << heroes[playerIndex]->getName()
+         << " VS "
+         << heroes[enemyIndex]->getName() << "\n";
+
+    continueBattle();
     }
 
 public:
@@ -372,48 +460,48 @@ public:
 
         while (true) {
             cout << "\n===== ГЛАВНОЕ МЕНЮ =====\n";
-            cout << "1. Выбрать героя\n";
+            cout << "1. Начать новую игру\n";
+            cout << "2. Загрузить сохранение\n";
             cout << "0. Выход из игры\n";
             cout << "Ваш выбор: ";
 
-            int choice = readNumber(0, 1);
+            int choice = readNumber(0, 2);
 
             if (choice == 0) {
                 cout << "Выход из игры. До свидания!\n";
                 break;
             }
 
-            int playerIndex = selectHero();
+            if (choice == 2) {
+                loadGame();
+                continue;
+            }
 
-            if (playerIndex == 0) {
+            int selectedPlayer = selectHero();
+
+            if (selectedPlayer == 0) {
                 cout << "Возврат в главное меню.\n";
                 continue;
             }
 
-            playerIndex--;
+            playerIndex = selectedPlayer - 1;
 
             cout << "\nВы выбрали: "
-                 << heroes[playerIndex]->getName() << "\n";
+                << heroes[playerIndex]->getName() << "\n";
 
-            int enemyIndex = selectEnemy(playerIndex);
+            int selectedEnemy = selectEnemy(playerIndex);
 
-            this->playerIndex = playerIndex;
-            this->enemyIndex = enemyIndex;
+            enemyIndex = selectedEnemy;
 
             startBattle(
                 *heroes[playerIndex],
                 *heroes[enemyIndex]
             );
 
-            if (!heroes[playerIndex]->isAlive()) {
-                break;
-            }
-
-            cout << "\nБой завершен! Возвращение в меню.\n";
-        }
+        cout << "\nБой завершен! Возвращение в меню.\n";
     }
+}
 };
-
 
 int main() {
     try {
